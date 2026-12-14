@@ -162,7 +162,8 @@ function step(dt) {
   // and scaling it by moved/desired would also bleed speed on every ramp and step.
 
   const t = body.translation()
-  const next = { x: t.x + moved.x, y: t.y + moved.y, z: t.z + moved.z }
+  const out = escapeOverlaps(t)
+  const next = { x: t.x + moved.x + out.x, y: t.y + moved.y + out.y, z: t.z + moved.z + out.z }
   body.setNextKinematicTranslation(next)
   player.position.x = next.x
   player.position.y = next.y - HALF
@@ -178,6 +179,41 @@ function step(dt) {
   else if (Math.hypot(wishX, wishZ) > 0.05) {
     player.facing = rotateTowards(player.facing, Math.atan2(wishX, wishZ), PHYSICS.turnSpeed * dt)
   }
+}
+
+// Static geometry that appears around the player (a building rising out of the
+// ground, a tower, a spout) starts inside the capsule, and the character
+// controller cannot move out of a shape it already overlaps: the player sticks.
+// Each tick, any fixed collider the capsule sinks into pushes it out the
+// shortest way (a few passes for corners where two shapes meet).
+const ESCAPE = { x: 0, y: 0, z: 0 }
+const NO_ROT = { x: 0, y: 0, z: 0, w: 1 }
+const STATIC_ONLY = () => RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC | RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS
+const MIN_DEPTH = 0.01 // ignore the controller's own contact skin
+function escapeOverlaps(t) {
+  ESCAPE.x = ESCAPE.y = ESCAPE.z = 0
+  const pos = { x: t.x, y: t.y, z: t.z }
+  const shape = collider.shape
+  for (let pass = 0; pass < 4; pass++) {
+    let pushed = false
+    world.intersectionsWithShape(pos, NO_ROT, shape, (other) => {
+      // normal1 is `other`'s outward normal at the contact: moving along it leaves `other`.
+      const c = other.contactShape(shape, pos, NO_ROT, 0)
+      if (!c || c.distance > -MIN_DEPTH) return true
+      const d = -c.distance + 0.02
+      pos.x += c.normal1.x * d
+      pos.y += c.normal1.y * d
+      pos.z += c.normal1.z * d
+      pushed = true
+      return true
+    }, STATIC_ONLY(), undefined, collider, body)
+    if (!pushed) break
+  }
+  ESCAPE.x = pos.x - t.x
+  ESCAPE.y = pos.y - t.y
+  ESCAPE.z = pos.z - t.z
+  if (ESCAPE.y > 0 && player.velocity.y < 0) player.velocity.y = 0
+  return ESCAPE
 }
 
 // Called once per frame after the physics ticks: interpolated feet position.
