@@ -6,13 +6,23 @@
 import { MODES, START_MODE } from './config.js'
 
 let mode = START_MODE
+let locked = false // a world that allows one mode only (Mars: first person)
 const listeners = new Set()
+
+// Forces `next` and refuses other modes until unlocked (lockMode(null)).
+export function lockMode(next) {
+  locked = false
+  if (next) {
+    setMode(next)
+    locked = true
+  }
+}
 
 export const getMode = () => mode
 export const isFirstPerson = () => mode === 'player'
 
 export function setMode(next) {
-  if (!MODES.includes(next) || next === mode) return
+  if (locked || !MODES.includes(next) || next === mode) return
   mode = next
   for (const fn of listeners) fn(mode)
 }

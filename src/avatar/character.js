@@ -131,11 +131,12 @@ export function buildDefaultCharacter() {
 // The shared Bloxity default character, bundled in public/avatars/player.glb
 // so it never depends on the CDN. Same return shape as buildDefaultCharacter().
 // Falls back to the procedural character if the file fails to load.
-let basePromise = null
-export async function loadBaseCharacter() {
+const loads = new Map() // url -> its one load
+export async function loadBaseCharacter(url = `${import.meta.env.BASE_URL}avatars/player.glb`) {
   try {
-    basePromise ||= new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}avatars/player.glb`)
-    const gltf = await basePromise
+    let load = loads.get(url)
+    if (!load) loads.set(url, (load = new GLTFLoader().loadAsync(url)))
+    const gltf = await load
     const root = cloneSkeleton(gltf.scene)
     root.name = 'character'
     root.traverse((o) => {
@@ -152,8 +153,8 @@ export async function loadBaseCharacter() {
     root.scale.setScalar(PLAYER_DIMS.height / RIG_HEIGHT)
     return root
   } catch (err) {
-    basePromise = null
-    console.warn('[defaultCharacter] player.glb failed to load, using procedural character', err)
+    loads.delete(url)
+    console.warn('[defaultCharacter] the rig failed to load, using procedural character', url, err)
     return buildDefaultCharacter()
   }
 }

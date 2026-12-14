@@ -151,10 +151,8 @@ export function installTouch(actions) {
   installLook(right)
 
   const top = el('div', 'touch-top')
-  top.append(
-    button('small', ICONS.day, actions.day),
-    button('small', ICONS.respawn, actions.respawn),
-  )
+  if (actions.day) top.append(button('small', ICONS.day, actions.day))
+  if (actions.respawn) top.append(button('small', ICONS.respawn, actions.respawn))
 
   let sprinting = false
   const cluster = el('div', 'touch-cluster')

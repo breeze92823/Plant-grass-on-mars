@@ -1,0 +1,158 @@
+/* New-player intro cutscene (cutscene/intro.js): letterbox, subtitles, title, YOU marker, SKIP. */
+body.cutscene-on .touch-root {
+  display: none !important;
+}
+.cut {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  font-family: 'Montserrat', 'Fredoka', system-ui, sans-serif;
+  color: #fff;
+  --bar: clamp(44px, 11vh, 118px);
+}
+.cut.on {
+  opacity: 1;
+}
+.cut-fade {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 1;
+}
+.cut-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: #000;
+}
+.cut-top {
+  top: 0;
+  height: var(--bar);
+}
+.cut-bottom {
+  bottom: 0;
+  height: calc(var(--bar) + env(safe-area-inset-bottom, 0px));
+  padding: 0 clamp(12px, 14vw, 240px) env(safe-area-inset-bottom, 0px);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cut-line {
+  font-weight: 500;
+  font-size: clamp(15px, min(3.2vw, 5vh), 46px);
+  line-height: 1.2;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+.cut-line.on {
+  opacity: 1;
+  transform: none;
+}
+.cut-skip {
+  position: absolute;
+  right: calc(clamp(10px, 2.5vw, 32px) + env(safe-area-inset-right, 0px));
+  bottom: calc((var(--bar) - 48px) / 2 + env(safe-area-inset-bottom, 0px));
+  min-width: 112px;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(60, 62, 70, 0.92);
+  color: #fff;
+  font: 700 clamp(15px, 2vw, 19px) 'Montserrat', 'Fredoka', system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.cut-skip b {
+  margin-left: 8px;
+  font-size: 0.85em;
+}
+.cut-skip:hover,
+.cut-skip:focus-visible {
+  background: rgba(86, 88, 98, 0.95);
+}
+/* Narrow screens: the subtitle goes above SKIP instead of beside it. */
+@media (max-width: 640px) {
+  .cut-bottom {
+    align-items: flex-start;
+    padding: 8px 12px env(safe-area-inset-bottom, 0px);
+    height: calc(var(--bar) + 62px + env(safe-area-inset-bottom, 0px));
+  }
+  .cut-skip {
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.cut-you {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  will-change: transform;
+}
+.cut-you.on {
+  opacity: 1;
+}
+.cut-you span,
+.cut-you i {
+  position: absolute;
+  left: 0;
+  transform: translateX(-50%);
+}
+.cut-you span {
+  bottom: calc(clamp(18px, 3vw, 30px) + 4px);
+  font: 700 clamp(26px, 4.2vw, 56px) 'Fredoka', system-ui, sans-serif;
+  letter-spacing: 0.02em;
+  -webkit-text-stroke: clamp(3px, 0.45vw, 6px) #e8742a;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35));
+}
+.cut-you i {
+  bottom: 0;
+  width: 0;
+  height: 0;
+  border-left: clamp(11px, 1.6vw, 20px) solid transparent;
+  border-right: clamp(11px, 1.6vw, 20px) solid transparent;
+  border-top: clamp(18px, 3vw, 30px) solid #fff;
+  filter: drop-shadow(0 0 0 #e8742a) drop-shadow(0 2px 0 rgba(0, 0, 0, 0.3));
+}
+
+.cut-title {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--bar) + 7vh);
+  padding: 0 4vw;
+  text-align: center;
+  opacity: 0;
+  transform: scale(0.94);
+  transition: opacity 1.1s ease 0.4s, transform 2.2s ease 0.4s;
+}
+.cut-title.on {
+  opacity: 1;
+  transform: none;
+}
+.cut-title h1 {
+  margin: 0;
+  font: 800 clamp(30px, 7.4vw, 104px) / 1.05 'Montserrat', 'Fredoka', system-ui, sans-serif;
+  color: #ece6e0;
+  -webkit-text-stroke: clamp(3px, 0.4vw, 7px) #b4552a;
+  paint-order: stroke fill;
+  text-shadow: 0 4px 18px rgba(60, 20, 0, 0.45);
+}
+.cut-title p {
+  margin: 1.6vh 0 0;
+  font: 700 clamp(15px, 2.6vw, 38px) / 1.25 'Montserrat', 'Fredoka', system-ui, sans-serif;
+  color: #f2ebe4;
+  -webkit-text-stroke: clamp(1px, 0.18vw, 3px) #6a3a22;
+  paint-order: stroke fill;
+}

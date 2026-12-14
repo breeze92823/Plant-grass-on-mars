@@ -1,0 +1,685 @@
+/* Lobby HUD (hud.js): banner, party bar, Pick a Mars, toasts, audio buttons, launch overlay.
+   Relative units throughout; every tap target >= 44px; safe areas respected. */
+.hud {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  font-family: 'Fredoka', system-ui, sans-serif;
+  color: #fff;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --top: calc(var(--safe-t) + clamp(10px, 2.2vh, 22px)); /* moved below Boxity's toolbar when it overlaps */
+  --navy: #2d3050;
+  --navy-edge: #191b2c;
+  --outline: 0 0 0 transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.hud * {
+  box-sizing: border-box;
+}
+.hud.hidden .hud-fade,
+.hud.hidden .hud-fade * {
+  pointer-events: none !important;
+}
+.hud.hidden .hud-fade {
+  opacity: 0 !important;
+}
+.hud-fade {
+  transition: opacity 0.5s ease;
+}
+
+/* Outlined game text (white fill, dark rim) without relying on paint-order. */
+.ol {
+  text-shadow:
+    -2px -2px 0 #1d1e2a, 2px -2px 0 #1d1e2a, -2px 2px 0 #1d1e2a, 2px 2px 0 #1d1e2a,
+    0 -2px 0 #1d1e2a, 0 2px 0 #1d1e2a, -2px 0 0 #1d1e2a, 2px 0 0 #1d1e2a, 0 3px 0 #1d1e2a;
+}
+.ol-thin {
+  text-shadow:
+    -1.5px -1.5px 0 #1d1e2a, 1.5px -1.5px 0 #1d1e2a, -1.5px 1.5px 0 #1d1e2a, 1.5px 1.5px 0 #1d1e2a, 0 2px 0 #1d1e2a;
+}
+
+/* --- Top: banner / party bar ---------------------------------------------------------- */
+.hud-top {
+  position: absolute;
+  left: 50%;
+  top: var(--top);
+  transform: translateX(-50%);
+  width: min(880px, calc(100vw - 24px - var(--safe-l) - var(--safe-r)));
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.navy-pill {
+  background: linear-gradient(#34385b, var(--navy));
+  border: 3px solid var(--navy-edge);
+  border-radius: clamp(18px, 3vw, 26px);
+  box-shadow: 0 4px 0 rgba(10, 11, 20, 0.55), inset 0 2px 0 rgba(255, 255, 255, 0.08);
+}
+.hud-banner {
+  padding: clamp(8px, 1.6vh, 14px) clamp(14px, 3vw, 28px);
+  text-align: center;
+  font-weight: 600;
+  font-size: clamp(14px, 2.1vw, 22px);
+  line-height: 1.2;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+.hud-banner.off {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+.party {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+.party.off {
+  opacity: 0;
+  transform: translateY(-10px);
+  pointer-events: none;
+}
+.party-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 1.6vw, 18px);
+  min-height: clamp(48px, 7vh, 66px);
+  padding: 6px 64px;
+  font-weight: 600;
+  font-size: clamp(15px, 2.1vw, 22px);
+  white-space: nowrap;
+}
+.party-bar .pb-count {
+  font-variant-numeric: tabular-nums;
+}
+.party-bar .pb-status.hot {
+  color: #ffd36b;
+}
+.party-bar .x-btn {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.party-list {
+  padding: clamp(6px, 1.2vh, 12px) clamp(12px, 2.6vw, 28px);
+  border-radius: clamp(16px, 2.6vw, 24px);
+}
+.party-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: clamp(48px, 8.6vh, 90px);
+  font-weight: 600;
+  font-size: clamp(14px, 2vw, 21px);
+  animation: rowIn 0.35s ease both;
+}
+.party-row + .party-row {
+  border-top: 1px solid rgba(255, 255, 255, 0.04);
+}
+.party-row .who {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.party-row .who .handle {
+  margin-left: 10px;
+  opacity: 0.92;
+}
+.party-row.open .who {
+  color: #93a3cf;
+}
+.party-row .tag {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #f5c33b;
+  color: #3a2600;
+  font-size: 0.8em;
+}
+@keyframes rowIn {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+
+/* Buttons ------------------------------------------------------------------------------ */
+.hud button {
+  font-family: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.x-btn {
+  width: clamp(44px, 5.4vw, 58px);
+  height: clamp(44px, 5.4vw, 58px);
+  border-radius: 14px;
+  border: 3px solid #7d1a1f;
+  background: linear-gradient(#f26468 0%, #e5484d 50%, #d73a40 100%);
+  box-shadow: 0 3px 0 #7d1a1f, inset 0 2px 0 rgba(255, 255, 255, 0.35);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  transition: transform 0.1s ease;
+}
+.x-btn svg {
+  width: 52%;
+  height: 52%;
+}
+.x-btn:active {
+  transform: translateY(2px) scale(0.96);
+}
+.party-bar .x-btn:active {
+  transform: translateY(calc(-50% + 2px)) scale(0.96);
+}
+.kick-btn {
+  min-width: clamp(96px, 16vw, 158px);
+  min-height: 44px;
+  height: clamp(44px, 6.4vh, 64px);
+  border-radius: 14px;
+  border: 3px solid #7d1a1f;
+  background: linear-gradient(#f57275 0%, #f05a5e 45%, #e3444a 46%, #d93a40 100%);
+  box-shadow: 0 4px 0 #2a1a24, inset 0 2px 0 rgba(255, 255, 255, 0.3);
+  color: #fff;
+  font-weight: 700;
+  font-size: clamp(15px, 2vw, 22px);
+  transition: transform 0.1s ease, filter 0.15s ease;
+}
+.kick-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #2a1a24;
+}
+
+/* Corner: music / sound toggles (top right; Boxity owns the top left). */
+.hud-corner {
+  position: absolute;
+  top: var(--top);
+  right: calc(var(--safe-r) + clamp(10px, 2vw, 20px));
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+.round-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 3px solid var(--navy-edge);
+  background: linear-gradient(#3a3f68, var(--navy));
+  box-shadow: 0 3px 0 rgba(10, 11, 20, 0.55);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: #fff;
+}
+.round-btn svg {
+  width: 58%;
+  height: 58%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.round-btn .slash {
+  display: none;
+}
+.round-btn.muted {
+  color: #9aa3c6;
+}
+.round-btn.muted .slash {
+  display: inline;
+  stroke: #ff6b6f;
+}
+/* With touch controls on, their small buttons sit under this corner. */
+.touch-ui .touch-top {
+  top: calc(var(--hud-corner-bottom, 70px) + 10px);
+}
+
+/* Toasts --------------------------------------------------------------------------------- */
+.hud-toasts {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-b) + clamp(16px, 6vh, 60px));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 8px;
+  width: min(560px, 90vw);
+}
+.toast {
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(29, 31, 52, 0.88);
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  font-weight: 600;
+  font-size: clamp(13px, 1.7vw, 18px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  animation: toastIn 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.toast i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+.toast.out {
+  animation: toastOut 0.4s ease forwards;
+}
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.9);
+  }
+}
+@keyframes toastOut {
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+/* --- Pick a Mars -------------------------------------------------------------------------- */
+.pick-wrap {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: calc(var(--safe-t) + 12px) calc(var(--safe-r) + 12px) calc(var(--safe-b) + 12px) calc(var(--safe-l) + 12px);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.pick-wrap.on {
+  opacity: 1;
+}
+.pick {
+  position: relative;
+  width: min(1380px, 72vw);
+  max-height: calc(100dvh - 24px - var(--safe-t) - var(--safe-b));
+  display: flex;
+  flex-direction: column;
+  border: 4px solid #24242c;
+  border-radius: clamp(18px, 2.4vw, 28px);
+  background: #f8f6f1;
+  box-shadow: 0 8px 0 rgba(20, 20, 28, 0.55), 0 18px 50px rgba(0, 0, 0, 0.45);
+  transform: scale(0.85) translateY(20px);
+  transition: transform 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
+  pointer-events: none;
+}
+.pick-wrap.on .pick {
+  transform: none;
+  pointer-events: auto;
+}
+.pick-head {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 1.2vw, 16px);
+  padding: clamp(8px, 1.6vh, 18px) clamp(14px, 2vw, 26px);
+  background: linear-gradient(#f3893a, #ee7a2c);
+  border-bottom: 4px solid #24242c;
+  border-radius: clamp(14px, 2vw, 24px) clamp(14px, 2vw, 24px) 0 0;
+}
+.pick-head .rocket {
+  width: clamp(36px, 4.4vw, 66px);
+  height: clamp(36px, 4.4vw, 66px);
+  flex: none;
+  animation: bob 2.2s ease-in-out infinite;
+}
+@keyframes bob {
+  50% {
+    transform: translateY(-4px) rotate(-4deg);
+  }
+}
+.pick-head h1 {
+  margin: 0;
+  flex: 1;
+  font-weight: 700;
+  font-size: clamp(22px, 3.2vw, 44px);
+  letter-spacing: 0.01em;
+}
+.pick-head .closes {
+  font-weight: 600;
+  font-size: clamp(14px, 1.6vw, 22px);
+  font-variant-numeric: tabular-nums;
+  margin-right: clamp(28px, 3vw, 40px);
+}
+.pick-head .closes.hot {
+  color: #fff3b0;
+  animation: pulse 0.5s ease-in-out infinite alternate;
+}
+@keyframes pulse {
+  to {
+    transform: scale(1.08);
+  }
+}
+.pick-close {
+  position: absolute;
+  top: clamp(-26px, -2vw, -14px);
+  right: clamp(-26px, -2vw, -14px);
+  z-index: 2;
+}
+.pick-body {
+  padding: clamp(10px, 2vh, 24px) clamp(12px, 2.4vw, 34px) clamp(12px, 2.4vh, 26px);
+  overflow: auto;
+  color: #3c3a40;
+}
+.pick-info {
+  margin: 0 0 clamp(8px, 1.6vh, 18px);
+  font-weight: 600;
+  font-size: clamp(13px, 1.6vw, 22px);
+  color: #4b4a52;
+}
+.pick-main {
+  display: grid;
+  grid-template-columns: 1fr minmax(250px, 0.62fr);
+  gap: clamp(10px, 2vw, 28px);
+  align-items: center;
+}
+.mars-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(6px, 1.4vw, 20px);
+}
+.mars-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: #2b2a30;
+  transition: transform 0.15s ease;
+}
+.mars-card:active {
+  transform: scale(0.96);
+}
+.mars-ring {
+  width: min(100%, 15vw, 270px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  padding: 7%;
+  border: 3px solid #e1ddd6;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.25s cubic-bezier(0.2, 1.4, 0.4, 1);
+  background: #f8f6f1;
+}
+.mars-card.sel .mars-ring {
+  border: 5px solid #f7bd30;
+  box-shadow: 0 0 0 3px rgba(247, 189, 48, 0.25), 0 0 24px rgba(247, 189, 48, 0.45);
+  transform: scale(1.03);
+}
+.mars-art {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background-size: 200% 100%; /* a 2:1 map, scrolled one width per loop = the planet turning */
+  background-position: 0 center;
+  border: 4px solid #f39a6a;
+  box-shadow: inset -10px -14px 26px rgba(70, 20, 6, 0.45), inset 8px 10px 22px rgba(255, 220, 190, 0.25);
+  animation: spin 40s linear infinite;
+  background-repeat: repeat-x;
+}
+@keyframes spin {
+  to {
+    background-position: -200% center;
+  }
+}
+.mars-art::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10%;
+  height: 10%;
+  transform: translate(-50%, -50%);
+  border-radius: 3px;
+  background: radial-gradient(circle, #f0862e 0 32%, #ffffff 34%);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.15);
+}
+.mars-card.locked {
+  opacity: 0.5;
+  filter: grayscale(0.7);
+}
+.mars-card b {
+  font-weight: 700;
+  font-size: clamp(16px, 2.2vw, 32px);
+  margin-top: 6px;
+}
+.mars-card.sel b {
+  color: #c4561a;
+}
+.mars-card small {
+  font-weight: 600;
+  font-size: clamp(12px, 1.4vw, 20px);
+  color: #55545c;
+}
+
+.crew {
+  border: 4px solid #2b2b33;
+  border-radius: clamp(16px, 2vw, 26px);
+  background: #e8e5df;
+  padding: clamp(10px, 1.8vh, 22px) clamp(12px, 1.6vw, 24px);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(8px, 1.4vh, 16px);
+}
+.crew-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.crew-head b {
+  font-size: clamp(18px, 2vw, 28px);
+  color: #2b2a30;
+}
+.crew-head span {
+  font-weight: 600;
+  font-size: clamp(14px, 1.5vw, 21px);
+  color: #ec7a2a;
+}
+.crew-slots {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: clamp(4px, 0.8vw, 10px);
+}
+.slot {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 4px solid #c4c6cc;
+  background: #f4f4f6;
+  color: #3c3c44;
+  font-size: clamp(18px, 2.4vw, 32px);
+  font-weight: 700;
+  transition: transform 0.25s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.slot.me {
+  border-color: #2b2b33;
+  background: #f6c234;
+}
+.slot.pop {
+  animation: slotPop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes slotPop {
+  from {
+    transform: scale(0.4);
+  }
+}
+.slot svg {
+  width: 52%;
+  height: 52%;
+}
+.crew p {
+  margin: 0;
+  text-align: center;
+  font-weight: 600;
+  font-size: clamp(12px, 1.3vw, 19px);
+  color: #46454d;
+}
+.launch-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  height: clamp(52px, 9vh, 100px);
+  border-radius: clamp(14px, 1.6vw, 22px);
+  border: 4px solid #1f4a20;
+  background: linear-gradient(#7fd067 0%, #6cc24a 48%, #5fb13f 50%, #58a83a 100%);
+  box-shadow: 0 5px 0 #1f4a20, inset 0 3px 0 rgba(255, 255, 255, 0.35);
+  color: #fff;
+  font-weight: 700;
+  font-size: clamp(22px, 2.8vw, 40px);
+  padding: 0 12px 0 clamp(52px, 5.6vw, 92px); /* room for the rocket */
+  overflow: hidden;
+  transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+}
+.launch-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.45) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: shine 2.8s ease-in-out infinite;
+}
+@keyframes shine {
+  60%,
+  100% {
+    transform: translateX(120%);
+  }
+}
+.launch-btn:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 #1f4a20;
+}
+.launch-btn .rocket {
+  position: absolute;
+  left: clamp(10px, 1.6vw, 26px);
+  width: clamp(34px, 3.6vw, 60px);
+  height: clamp(34px, 3.6vw, 60px);
+}
+
+/* Phones: cards on top, crew below; tighter everything. */
+@media (max-width: 760px), (max-height: 520px) {
+  .pick {
+    width: min(96vw, 720px);
+  }
+  .pick-close {
+    top: 6px;
+    right: 6px;
+  }
+  .pick-head .closes {
+    margin-right: 52px;
+  }
+  .pick-main {
+    grid-template-columns: 1fr;
+  }
+  .mars-ring {
+    width: min(100%, 26vw, 150px);
+  }
+}
+@media (max-height: 520px) and (min-width: 600px) {
+  .pick-main {
+    grid-template-columns: 1fr 0.8fr;
+  }
+  .mars-ring {
+    width: min(100%, 15vh + 30px, 140px);
+  }
+  .crew-slots {
+    max-width: 260px;
+    margin: 0 auto;
+    width: 100%;
+  }
+}
+
+/* --- Launch overlay --------------------------------------------------------------------- */
+.flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 60%, #ffffff 0%, #fff4e6 45%, #ffd9b8 100%);
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+.flash.on {
+  opacity: 1;
+}
+.launch-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(0.9);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.5s ease, transform 0.6s cubic-bezier(0.2, 1.4, 0.4, 1);
+  width: min(560px, 90vw);
+}
+.launch-card.on {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+}
+.launch-card .mars-art {
+  width: clamp(120px, 26vmin, 220px);
+  height: clamp(120px, 26vmin, 220px);
+  animation-duration: 18s;
+}
+.launch-card h2 {
+  margin: 8px 0 0;
+  font-size: clamp(30px, 6vmin, 56px);
+  font-weight: 700;
+}
+.launch-card p {
+  margin: 0;
+  font-weight: 600;
+  font-size: clamp(15px, 2.6vmin, 22px);
+  color: #5b3a24;
+}
+
+/* Intro title, over the swoop-in. */
+.intro-title {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-b) + 14vh);
+  transform: translateX(-50%);
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+.intro-title.on {
+  opacity: 1;
+}
+.intro-title h1 {
+  margin: 0;
+  font-size: clamp(30px, 6vw, 72px);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.intro-title p {
+  margin: 4px 0 0;
+  font-weight: 600;
+  font-size: clamp(14px, 2vw, 22px);
+  color: #7ff0d0;
+}

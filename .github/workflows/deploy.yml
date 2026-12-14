@@ -50,12 +50,21 @@ jobs:
 
       - name: Build
         # VITE_DEV_MODE is deliberately unset so deployed builds use the real Bloxity SDK/CDN.
-        # No server URL: built games always reach Bowling-roll-backend through the
+        # No server URL: built games always reach Plant-grass-on-mars-backend through the
         # Bloxity matchmaker (Legion.SDK.net.resolveEndpoint in src/bloxity.js).
+        # GameAnalytics: one GA game per channel (secrets GA_GAME_KEY_PROD / GA_SECRET_KEY_PROD and
+        # GA_GAME_KEY_DEV / GA_SECRET_KEY_DEV). Unset: prod sends nothing, dev uses GA's sandbox.
+        env:
+          GA_GAME_KEY_PROD: ${{ secrets.GA_GAME_KEY_PROD }}
+          GA_SECRET_KEY_PROD: ${{ secrets.GA_SECRET_KEY_PROD }}
+          GA_GAME_KEY_DEV: ${{ secrets.GA_GAME_KEY_DEV }}
+          GA_SECRET_KEY_DEV: ${{ secrets.GA_SECRET_KEY_DEV }}
         run: |
           if [ "${{ steps.channel.outputs.channel }}" = "prod" ]; then
+            export VITE_GA_GAME_KEY="$GA_GAME_KEY_PROD" VITE_GA_SECRET_KEY="$GA_SECRET_KEY_PROD"
             npm run build
           else
+            export VITE_GA_GAME_KEY="$GA_GAME_KEY_DEV" VITE_GA_SECRET_KEY="$GA_SECRET_KEY_DEV"
             npm run build:dev
           fi
 
