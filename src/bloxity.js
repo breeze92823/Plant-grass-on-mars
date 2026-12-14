@@ -142,8 +142,10 @@ export function init() {
   }
 
   try {
+    // Deployed, the platform says which Boxity this is. A lone dev server is told nothing, so sign-in
+    // there goes to prod.
     const onLocalhost = /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)
-    SDK.init(onLocalhost ? { gameSlug: GAME_SLUG, portalUrl: 'https://bloxity.io' } : { gameSlug: GAME_SLUG })
+    SDK.init(onLocalhost && !window.BLOXITY_ENV ? { gameSlug: GAME_SLUG, portalUrl: PROD.portalUrl } : { gameSlug: GAME_SLUG })
     SDK.game.loadingStep(`Loading ${GAME_TITLE}`)
 
     for (const key of Object.keys(SETTINGS)) {
@@ -178,12 +180,14 @@ export function init() {
     }
 
     unsubscribers.push(
-      SDK.player.onEvent((event) => {
+      SDK.player.onEvent((event, data) => {
         if (event === 'respawn_request') emit(respawnListeners)
+        else if (event === 'play_emote') emit(emoteListeners, String(data ?? ''))
+        else if (event === 'stop_emote') emit(emoteListeners, '')
+        else if (event === 'pointer_lock_changed') emit(lockListeners, !!data)
       }),
     )
-
-    SDK.game.loadingStep('Building the island')
+    initPlatform(SDK)
   } catch (err) {
     console.warn('[bloxity] init failed; running without the SDK', err)
     authState.ready = true
@@ -381,3 +385,150 @@ export function requestFullscreen(on) {
     // Ignore.
   }
 }
+
+// --- Platform features -------------------------------------------------------------------------
+// Everything below is optional on the SDK: an older build or a blocked script just does nothing.
+const emoteListeners = new Set()
+const lockListeners = new Set()
+const breakListeners = new Set()
+const chatListeners = new Set()
+const eventListeners = new Set()
+const environmentListeners = new Set()
+
+const listen = (set) => (fn) => {
+  set.add(fn)
+  return () => set.delete(fn)
+}
+export const onEmote = listen(emoteListeners) // fn(emote id, '' = stop)
+export const onPointerLock = listen(lockListeners) // fn(locked)
+export const onAdBreak = listen(breakListeners) // fn(true) as an ad covers the game, fn(false) after
+export const onChat = listen(chatListeners) // fn({ userId, text, isLocalPlayer })
+export const onGameEvents = listen(eventListeners) // fn([{ name, emoji, effects }]) live Boxity events
+export const onEnvironment = listen(environmentListeners)
+
+function safely(what, fn, fallback = null) {
+  try {
+    return fn() ?? fallback
+  } catch (err) {
+    console.warn(`[bloxity] ${what} failed`, err)
+    return fallback
+  }
+}
+
+// Which Boxity this is (prod, stage or local): told by the platform, never worked out from a URL.
+const PROD = { env: 'prod', apiUrl: 'https://api.bloxity.io', playUrl: 'https://play.bloxity.io', portalUrl: 'https://bloxity.io', staticUrl: 'https://static.bloxity.io' }
+export function environment() {
+  const told = safely('environment', () => sdk()?.environment?.() || window.BLOXITY_ENV, PROD)
+  // Told nothing, the SDK on localhost names the page's own server as the API: use prod instead.
+  if (!window.BLOXITY_ENV && told.apiUrl === window.location.origin) return { ...told, apiUrl: PROD.apiUrl, portalUrl: PROD.portalUrl }
+  return told
+}
+
+// The leaderboards Boxity shows behind its own trophy button; the server submits the scores.
+const BOARDS = [
+  { id: 'level', label: 'Level', mode: 'best', format: 'number' },
+  { id: 'money', label: 'Money', mode: 'latest', format: 'compact' },
+  { id: 'minutes', label: 'Minutes played', mode: 'best', format: 'number' },
+]
+
+function initPlatform(SDK) {
+  safely('features', () => {
+    SDK.game.registerFeature?.('emotes')
+    SDK.game.registerFeature?.('walks')
+  })
+  safely('leaderboards', () => SDK.leaderboard?.define(BOARDS))
+  safely('screens', () => SDK.ads?.declareScreens?.({ lobby: {}, panel: {}, gameplay: {} }))
+  const keep = (off) => typeof off === 'function' && unsubscribers.push(off)
+  safely('ad breaks', () => {
+    keep(SDK.ads?.onBreakStart?.(() => emit(breakListeners, true)))
+    keep(SDK.ads?.onBreakEnd?.(() => emit(breakListeners, false)))
+  })
+  safely('chat', () => keep(SDK.chat?.onMessage?.((m) => emit(chatListeners, m))))
+  safely('events', () => keep(SDK.events?.onChange?.(() => emit(eventListeners, SDK.events.active() ?? []))))
+  safely('environment', () => keep(SDK.onEnvironmentChanged?.((e) => emit(environmentListeners, e))))
+}
+
+// The signed-in player's token: the game server checks it with Boxity (never trusts our userId).
+export const getToken = () => safely('token', () => sdk()?.auth?.getToken?.(), '')
+export const isEmbedded = () => safely('portal', () => sdk()?.portal?.isEmbeddedInLegion?.(), false)
+
+// Friend toasts: `already` for who was in the room when we joined.
+export function reportPlayer(name, already) {
+  safely('join toast', () => (already ? sdk()?.game?.playerInRoom?.(name) : sdk()?.game?.playerJoined?.(name)))
+}
+
+// Who else is in our game room, by name: Boxity's menu lists them beside the players it knows. The
+// SDK sends a list only when it has changed.
+export function setRoomPlayers(names) {
+  safely('player list', () => sdk()?.game?.setRoomPlayers?.(names))
+}
+
+// A Boxity party that arrived together: report the room we ended up in.
+export async function reportParty(roomId) {
+  try {
+    if (await sdk()?.party?.getLaunch?.()) sdk().party.joined(roomId)
+  } catch (err) {
+    console.warn('[bloxity] party report failed', err)
+  }
+}
+
+// Which of the game's screens is showing (Boxity puts banners round it): lobby | panel | gameplay.
+export const showScreen = (type) => safely('screen', () => sdk()?.ads?.screen?.(type))
+export const adsAvailable = () => safely('ads', () => sdk()?.ads?.isAvailable?.(), false)
+export async function rewardedAd(placement) {
+  try {
+    return (await sdk()?.ads?.showRewarded?.(placement)) ?? { status: 'disabled' }
+  } catch {
+    return { status: 'error' }
+  }
+}
+
+export const chatAttach = (THREE, target, message) =>
+  safely('chat bubble', () => sdk()?.chat?.attachBubble?.(THREE, target, sdk().chat.bubbleText(message), { height: (target.userData.top ?? 1.8) + 0.95 }))
+
+// Another player's skin with their pants, shirt and face on it, built here from their item ids.
+export const skinUrlFor = (equipped) => safely('skin', () => sdk()?.avatar?.getSkinTextureUrlFor?.(equipped), '')
+
+// Profile pictures are only fetched from Boxity: another player's address is not to be trusted.
+export function isBoxityAsset(url) {
+  try {
+    const host = new URL(url).hostname
+    return host === 'bloxity.io' || host.endsWith('.bloxity.io') || host === new URL(environment().staticUrl).hostname
+  } catch {
+    return false
+  }
+}
+
+// Bought walking animations: the local one, or another player's by id. null = the game's own walk.
+export async function getWalk(id) {
+  try {
+    const a = sdk()?.avatar
+    return (await (id === undefined ? a?.getWalk?.() : a?.getWalkById?.(id))) ?? null
+  } catch {
+    return null
+  }
+}
+
+// Avatar extras: the platform character kit's key, uploaded custom characters, accessory slots.
+export const getOutfitKey = () => safely('outfit', () => sdk()?.avatar?.getOutfitKey?.(), '')
+export const accessorySlots = () => safely('slots', () => sdk()?.avatar?.getAccessorySlots?.(), [])
+export const accessoryUrls = (field, id) => safely('accessory', () => sdk()?.avatar?.getAccessoryUrls?.(field, id))
+export async function getCharacter(equipped) {
+  try {
+    const a = sdk()?.avatar
+    return (await (equipped ? a?.getCharacterFor?.(equipped) : a?.getCharacter?.())) ?? null
+  } catch {
+    return null
+  }
+}
+export const characterMatrix = (character, bone) => safely('character', () => sdk()?.avatar?.characterAccessoryMatrix?.(character, bone))
+export async function dressOutfit(options) {
+  try {
+    const kit = sdk()?.character
+    if (!options.outfitKey || !kit?.canDress?.(options.outfitKey)) return null
+    return (await kit.dress({ ...options, proportions: 'game' })) ?? null
+  } catch {
+    return null
+  }
+}
+

@@ -13,6 +13,15 @@
         "development"
       ],
       "port": 5173
+    },
+    {
+      "name": "mars-world",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "set VITE_DEV_MODE=true&& npx vite --port 5241 --strictPort --mode development"
+      ],
+      "port": 5241
     }
   ]
 }

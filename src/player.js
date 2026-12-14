@@ -26,6 +26,31 @@ let collider = null
 let controller = null
 let sinceGrounded = 0
 let jumpQueued = 0 // s left on a buffered jump
+const STILL = { x: 0, z: 0 }
+let frozen = false // cutscenes (the launch): input is ignored, gravity still applies
+// World tuning (Mars: floatier hops, a slower walk while hauling soil) and the respawn point.
+const tuning = { speed: 1, gravity: 1, spawn: null, facing: SPAWN_FACING }
+const knobs = { speed: 1, jump: 1, gravity: 1 } // a Boxity event, on top of the world tuning
+
+export function setFrozen(on) {
+  frozen = on
+}
+export function setEventKnobs(k) {
+  knobs.speed = k?.moveSpeed || 1
+  knobs.jump = k?.jumpPower || 1
+  knobs.gravity = k?.gravity || 1
+}
+export function setSpeedScale(k) {
+  tuning.speed = k
+}
+export function setGravityScale(k) {
+  tuning.gravity = k
+}
+// Where respawn() (R, falling out of the world, the portal) puts the player; null = the station.
+export function setSpawn(spawn, facing = SPAWN_FACING) {
+  tuning.spawn = spawn
+  tuning.facing = facing
+}
 
 export function createPlayerBody() {
   const r = PLAYER_DIMS.radius
@@ -57,7 +82,8 @@ export function resetPlayer(spawn = SPAWN, facing = SPAWN_FACING) {
 }
 
 export function respawn() {
-  resetPlayer()
+  if (tuning.spawn) resetPlayer(tuning.spawn, tuning.facing)
+  else resetPlayer()
   syncYawToPlayer()
 }
 
@@ -95,17 +121,18 @@ function step(dt) {
   const fwdZ = -Math.cos(yaw)
   const rightX = Math.cos(yaw)
   const rightZ = -Math.sin(yaw)
-  const mv = inputState.move
+  const mv = frozen ? STILL : inputState.move
   const len = Math.hypot(mv.x, mv.z)
   const scale = len > 1 ? 1 / len : 1
   const wishX = (fwdX * mv.z + rightX * mv.x) * scale
   const wishZ = (fwdZ * mv.z + rightZ * mv.x) * scale
-  const speed = inputState.sprint ? PHYSICS.sprintSpeed : PHYSICS.walkSpeed
+  const speed = (inputState.sprint ? PHYSICS.sprintSpeed : PHYSICS.walkSpeed) * tuning.speed * knobs.speed
 
   const rate = !player.grounded ? PHYSICS.airAccel : len > 0.01 ? PHYSICS.accel : PHYSICS.decel
   approach2D(player.velocity, wishX * speed, wishZ * speed, rate * dt)
 
   // Jump: buffered a little before landing, and allowed a little after leaving a ledge.
+  if (inputState.jump && frozen) inputState.jump = false
   if (inputState.jump) {
     jumpQueued = PHYSICS.jumpBuffer
     inputState.jump = false
@@ -113,14 +140,14 @@ function step(dt) {
   sinceGrounded = player.grounded ? 0 : sinceGrounded + dt
   let jumped = false
   if (jumpQueued > 0 && sinceGrounded <= PHYSICS.coyoteTime) {
-    player.velocity.y = PHYSICS.jumpSpeed
+    player.velocity.y = PHYSICS.jumpSpeed * Math.sqrt(tuning.gravity < 1 ? 0.8 : 1) * knobs.jump
     jumpQueued = 0
     sinceGrounded = PHYSICS.coyoteTime + 1
     jumped = true
   }
   jumpQueued = Math.max(0, jumpQueued - dt)
 
-  player.velocity.y += PHYSICS.gravity * dt
+  player.velocity.y += PHYSICS.gravity * tuning.gravity * knobs.gravity * dt
   if (player.grounded && !jumped && player.velocity.y < -2) player.velocity.y = -2 // stay pressed to slopes
 
   const desired = { x: player.velocity.x * dt, y: player.velocity.y * dt, z: player.velocity.z * dt }
