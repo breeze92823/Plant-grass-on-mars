@@ -73,12 +73,13 @@ import { createRemotes } from '../lobby/remotes.js'
 const S = MARS.square
 const O = MARS.origin
 const TOOLS = MARS.tools
-// The Tool bay pays $20 and the Duckbill costs $25: the square behind the rocket comes first.
+// The Tool bay pays $20 and the Duckbill costs $20: the first purchase comes right after the first
+// square, and the next square is grown with the new tool.
 const STEPS = [
   'Pour soil on the marked square',
   'Water the soil until grass grows',
-  'Grow the square behind the rocket for tank upgrades',
   'Buy the Duckbill in the rocket',
+  'Grow the square behind the rocket for tank upgrades',
   'Claim your free tank upgrade',
   'Grow the water module or soil workshop beside the rocket',
 ]
@@ -1026,8 +1027,8 @@ export function createMars({ scene, lighting, renderer, camera, preset, graphics
     const a = (id) => areas.find((x) => x.def.id === id)
     const bay = a('toolBay')
     if (bay.status !== 'done') return bay.squares.every((s) => s.soilPaid) ? 2 : 1
-    if (a('upgrade').status !== 'done') return 3
-    if (!state.owned.includes('duckbill')) return 4
+    if (!state.owned.includes('duckbill')) return 3
+    if (a('upgrade').status !== 'done') return 4
     if (!state.claimed) return 5
     if (a('water').status !== 'done' && a('workshop').status !== 'done') return 6
     return 0
@@ -1041,7 +1042,7 @@ export function createMars({ scene, lighting, renderer, camera, preset, graphics
       for (const a of areas) if (a.building?.refill === kind && a.rise >= 1 && Math.hypot(a.building.spot.x - lp.x, a.building.spot.z - lp.z) < Math.hypot(pos.x - lp.x, pos.z - lp.z)) pos = a.building.spot
       return { pos, icon: icons[kind === 'soil' ? 'canister' : 'can'], why: 'refill' }
     }
-    if (step === 4) return { pos: lander.spots.shop, icon: icons.duckbill, why: 'shop' }
+    if (step === 3) return { pos: lander.spots.shop, icon: icons.duckbill, why: 'shop' }
     const next = nextStation()
     if (!step && next) {
       const pos = STATIONS[next].final ? areas.find((x) => x.def.id === 'terraformTower')?.building?.spot : stationTerm?.spot
@@ -1211,6 +1212,9 @@ export function createMars({ scene, lighting, renderer, camera, preset, graphics
     }
     shownStep = -1
     if (!isHost) analytics.designOnce('team:first_land') // on someone else's planet
+    // The first landing, split: tutorial steps only come from our own planet, so a funnel of new
+    // players who land as guests ends here (they go on in the team funnel).
+    analytics.designFirst('funnel:first_land', `funnel:first_land:${isHost ? 'own' : 'guest'}`)
     analytics.setCrew(!isHost || (info.crew ?? 1) > 1 ? 'team' : 'solo')
     reportProgress()
     analytics.design(`mars:land:${trip ? 'online' : 'offline'}`)
@@ -2306,7 +2310,7 @@ export function createMars({ scene, lighting, renderer, camera, preset, graphics
     const kind = state.hand
     const amt = kind === 'soil' ? state.soil : state.water
     if (amt <= 0.001) return `Out of ${kind}: follow the line to refill`
-    if (step === 4) return target?.id === 'duck' ? 'Press E to buy the Duckbill' : 'Follow the line into the rocket'
+    if (step === 3) return target?.id === 'duck' ? 'Press E to buy the Duckbill' : 'Follow the line into the rocket'
     if (obj?.why === 'station') {
       const st = STATIONS[obj.station]
       const verb = st.final ? 'Light the' : 'Build the'

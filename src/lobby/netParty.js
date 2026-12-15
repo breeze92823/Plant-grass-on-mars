@@ -13,7 +13,7 @@ import { keepClock, mySessionId, net, onRoom, roster, sendMessage, serverNow } f
 // Members are { id: sessionId, name, handle, isPlayer: true }, one object per id (the lobby
 // compares them by reference); this client's own session maps to the lobby's `me`.
 // The longest each state's timer runs (s): a late clock estimate must not show more.
-const SPAN = { reserved: PARTY.pickSeconds, open: PARTY.waitSeconds, launching: PARTY.launchSeconds }
+const SPAN = { reserved: PARTY.pickSeconds, open: PARTY.waitSeconds, launching: Math.max(PARTY.launchSeconds, PARTY.quickSeconds) }
 const timeLeft = (pad) => (pad.endsAt ? Math.min(SPAN[pad.state] ?? 0, Math.max(0, (pad.endsAt - serverNow()) / 1000)) : 0)
 
 export function createNetParty(padCount, me, emit) {
@@ -172,10 +172,13 @@ export function createNetParty(padCount, me, emit) {
       startPending('reserve', i)
       return true
     },
-    confirm(i, marsIndex) {
+    confirm(i, marsIndex, { now = false } = {}) {
       if (!net.connected || pads[i].state !== 'reserved' || pads[i].members[0] !== me) return false
-      sendMessage('partyConfirm', { mars: Math.max(0, Math.min(MARS_LIST.length - 1, marsIndex)) })
+      sendMessage('partyConfirm', { mars: Math.max(0, Math.min(MARS_LIST.length - 1, marsIndex)), now: !!now })
       return true
+    },
+    launchNow(i) {
+      if (pads[i].members[0] === me && (pads[i].state === 'open' || pads[i].state === 'launching')) sendMessage('partyLaunchNow')
     },
     join(i, member) {
       if (member !== me || !net.connected || !api.canJoin(i, me)) return false

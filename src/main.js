@@ -1,5 +1,5 @@
 import { ACESFilmicToneMapping, Clock, Group, PCFSoftShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three'
-import { CAMERA, graphicsPreset, MARS_LIST, RENDER } from './config.js'
+import { CAMERA, COARSE_POINTER, graphicsPreset, MARS_LIST, RENDER } from './config.js'
 import * as bloxity from './bloxity.js'
 import { install as installInput, isLocked, onKey, requestLock } from './input.js'
 import { installTouch } from './touch.js'
@@ -71,6 +71,8 @@ bloxity.onSetting(applySetting)
 // the "minutes since first play" clock the first-time events carry.
 analytics.design('boot:start')
 analytics.designOnce('funnel:first_open', 0)
+// Every session: touch or mouse (GA's own platform filter splits by OS, not by input).
+analytics.design(`boot:device:${COARSE_POINTER ? 'touch' : 'mouse'}`)
 bloxity.init()
 
 // --- Renderer ---------------------------------------------------------------

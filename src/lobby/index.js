@@ -16,6 +16,7 @@ import { createRemotes } from './remotes.js'
 import { identity, othersInRoom } from '../net.js'
 import { loadLocalPlayer, planetSummary } from '../mars/state.js'
 import { marsOpen } from '../mars/economy.js'
+import { isNewPlayer } from '../cutscene/intro.js'
 import { createSpace, paintMars } from './space.js'
 import { createFx } from './fx.js'
 import { clamp01, easeInOut, polar, rand } from './geo.js'
@@ -39,6 +40,7 @@ export function createLobby({ scene, lighting, preset, playerGroup, onLaunch, on
   const space = createSpace(scene, preset)
   const fx = createFx(scene, preset)
   const me = { id: 'me', name: 'Player', handle: 'player', isPlayer: true }
+  let launchToasted = false // the "Launching..." toast of this countdown went up
   const party = createPartyLink(pads.pads.length, me, { busy: () => !!launchSeq })
   const remotes = createRemotes(scene, { leads: (id) => party.online && party.leadsOnline(id) })
 
@@ -65,6 +67,13 @@ export function createLobby({ scene, lighting, preset, playerGroup, onLaunch, on
       sfx.select()
     },
     onLaunch: confirmPick,
+    onLaunchNow() {
+      const i = party.padOf(me)
+      if (i < 0 || !party.isLeader(me) || party.pads[i].state !== 'open') return
+      sfx.select()
+      party.launchNow(i)
+      analytics.design('lobby:launch_now')
+    },
     onClosePick() {
       const i = party.padOf(me)
       sfx.close()
@@ -117,14 +126,16 @@ export function createLobby({ scene, lighting, preset, playerGroup, onLaunch, on
     const mars = hud.selectedMars
     if (marsInfo()[mars]?.locked) return
     hud.closePick()
-    if (party.confirm(i, mars)) {
+    // A new player's first trip goes at once: no waiting for guests (they can join a party later).
+    const first = isNewPlayer()
+    if (party.confirm(i, mars, { now: first })) {
       sfx.whoosh()
       sfx.select()
       const pad = pads.pads[i]
       fx.shockwave(pad.x, 0.25, pad.z, PAD_COLORS.open, 2, 9, 0.9)
       fx.burst(pad.x, 0.6, pad.z, { count: 50, colors: [PAD_COLORS.open, '#ffffff', '#9fe6ff'], speed: 6, up: 7, life: 1.4, size: 1.1 })
       const solo = !party.online || othersInRoom() === 0
-      hud.toast(`${MARS_LIST[mars].name} picked! ${solo ? 'Get ready...' : 'Waiting for guests...'}`, PAD_COLORS.open)
+      hud.toast(`${MARS_LIST[mars].name} picked! ${solo || first ? 'Get ready...' : 'Waiting for guests... or LAUNCH NOW'}`, PAD_COLORS.open)
     }
   }
 
@@ -151,11 +162,12 @@ export function createLobby({ scene, lighting, preset, playerGroup, onLaunch, on
     const p = i >= 0 ? party.pads[i] : null
     const leading = p && party.isLeader(me)
     myLeaderTag.visible = !!leading
+    if (p?.state !== 'launching') launchToasted = false
     hud.setBanner(!p && !launchSeq ? BANNER : null)
     if (p && !(leading && p.state === 'reserved')) {
       const secs = Math.max(0, Math.ceil(p.timer))
       const status = p.state === 'launching' ? `Launching in ${secs} s` : p.state === 'reserved' ? 'Leader is picking a Mars' : 'Waiting for guests'
-      hud.setParty({ members: p.members, status, hot: p.state === 'launching', isLeader: leading, selfId: me.id })
+      hud.setParty({ members: p.members, status, hot: p.state === 'launching', isLeader: leading, selfId: me.id, canLaunch: leading && p.state === 'open' })
     } else hud.setParty(null)
     if (p && hud.pickOpen) hud.setCrew(p.members)
   }
@@ -200,7 +212,7 @@ export function createLobby({ scene, lighting, preset, playerGroup, onLaunch, on
     if (state === 'reserved' && party.isLeader(me)) hud.setPickTimer(seconds)
     if (state === 'launching' && seconds > 0) {
       sfx.tick(seconds <= 3)
-      if (seconds === PARTY.launchSeconds) hud.toast(party.pads[pad].members.length >= PARTY.maxSize ? 'Party full! Launching...' : party.pads[pad].members.length > 1 ? 'Launching with your crew...' : 'Launching...', PAD_COLORS.launching)
+      if (!launchToasted && (launchToasted = true)) hud.toast(party.pads[pad].members.length >= PARTY.maxSize ? 'Party full! Launching...' : party.pads[pad].members.length > 1 ? 'Launching with your crew...' : 'Launching...', PAD_COLORS.launching)
     }
   })
   party.on('disbanded', ({ pad, members, reason }) => {

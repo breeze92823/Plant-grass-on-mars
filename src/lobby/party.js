@@ -12,6 +12,7 @@ import { MARS_LIST, PARTY } from '../config.js'
 // party with room (not while it launches), unless the leader kicked them recently.
 // Events (on(name, fn)): change(padIndex), joined/left/kicked({ pad, member }),
 // confirmed({ pad }), countdown({ pad, seconds }), launch({ pad, members, mars }),
+// launchNow(i): the leader stops waiting for guests (a short countdown, PARTY.quickSeconds).
 // disbanded({ pad, members, reason: 'cancel' | 'timeout' | 'leader' }).
 // alone(): nobody else can join, so an open pad counts down at once instead of waiting.
 export function createParty(padCount, { alone = () => false } = {}) {
@@ -75,14 +76,20 @@ export function createParty(padCount, { alone = () => false } = {}) {
       emit('joined', { pad: i, member })
       return true
     },
-    confirm(i, marsIndex) {
+    // now: launch at once (no waiting for guests).
+    confirm(i, marsIndex, { now = false } = {}) {
       const pad = pads[i]
       if (pad.state !== 'reserved') return false
       pad.mars = Math.max(0, Math.min(MARS_LIST.length - 1, marsIndex))
       setState(pad, 'open', PARTY.waitSeconds)
       emit('confirmed', { pad: i })
       maybeStartCountdown(pad)
+      if (now) api.launchNow(i)
       return true
+    },
+    launchNow(i) {
+      const pad = pads[i]
+      if (pad.state === 'open' || (pad.state === 'launching' && pad.timer > PARTY.quickSeconds)) setState(pad, 'launching', PARTY.quickSeconds)
     },
     join(i, member) {
       if (!api.canJoin(i, member)) return false

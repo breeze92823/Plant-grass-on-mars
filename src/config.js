@@ -377,6 +377,7 @@ export const PARTY = {
   pickSeconds: 30, // the Pick a Mars panel closes itself after this
   waitSeconds: 45, // an open party launches on its own after waiting this long
   launchSeconds: 7, // countdown once full (or the wait ran out)
+  quickSeconds: 3, // countdown when the leader launches now (LAUNCH NOW, or a new player's first trip)
   kickCooldown: 40, // s a kicked crew member stays away from that party
   marsGrid: 37, // a new Mars is grid x grid squares (the landing pad takes one)
 }
