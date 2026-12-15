@@ -176,6 +176,12 @@ export function designOnce(id, value) {
   if (claimOnce(`d:${id}`)) design(id, Number.isFinite(value) ? value : minutesPlayed())
 }
 
+// The first of a set of events, once per browser: `key` is claimed, `id` is what is sent (e.g. the
+// first landing is `funnel:first_land:own` or `:guest`, never both).
+export function designFirst(key, id, value) {
+  if (claimOnce(`d:${key}`)) design(id, Number.isFinite(value) ? value : minutesPlayed())
+}
+
 // A progression Start sent once per browser and area (opening on a later landing is not a new try).
 export function progressionStartOnce(p1, p2, p3) {
   if (claimOnce(`p:${[p1, p2, p3].filter(Boolean).join(':')}`)) progression('start', p1, p2, p3)

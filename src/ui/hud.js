@@ -43,7 +43,7 @@ function tap(btn, fn) {
   })
 }
 
-// opts: { marsArt: [url], onPick(i), onLaunch(), onClosePick(), onLeave(), onKick(id), onMusic(), onSound(), sfx }
+// opts: { marsArt: [url], onPick(i), onLaunch(), onLaunchNow(), onClosePick(), onLeave(), onKick(id), onMusic(), onSound(), sfx }
 export function createHud(opts) {
   const root = el('div', 'hud hidden')
   document.body.appendChild(root)
@@ -61,8 +61,11 @@ export function createHud(opts) {
   pbX.setAttribute('aria-label', 'Leave party')
   tap(pbX, () => opts.onLeave())
   bar.append(pbTitle, pbCount, pbDot, pbStatus, pbX)
+  // The leader's "stop waiting for guests" button (an open party only).
+  const pbGo = el('button', 'launch-btn party-go off', `${ROCKET}<span class="ol">LAUNCH NOW</span>`)
+  tap(pbGo, () => opts.onLaunchNow?.())
   const list = el('div', 'party-list navy-pill ol-thin')
-  party.append(bar, list)
+  party.append(bar, pbGo, list)
   top.append(banner, party)
 
   // --- Corner ---
@@ -258,9 +261,10 @@ export function createHud(opts) {
     },
 
     // --- Party bar + list ---
-    // view: null | { members, status, hot, isLeader, selfId }
+    // view: null | { members, status, hot, isLeader, selfId, canLaunch }
     setParty(view) {
       party.classList.toggle('off', !view)
+      pbGo.classList.toggle('off', !view?.canLaunch)
       if (!view) return
       pbTitle.textContent = 'Your party'
       pbCount.textContent = `${view.members.length}/${PARTY.maxSize}`
